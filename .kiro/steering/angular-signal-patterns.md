@@ -30,18 +30,22 @@ export class CostDashboardComponent {
   readonly costSummary = resource({ /* ... */ });
   readonly customReportData = signal<CostData | null>(null);
 
-  // Layer 2: Data source switching
+  // Layer 2: Loading state, derived from the resource's own status
+  readonly isLoading = computed(() => this.costSummary.isLoading());
+
+  // Layer 3: Data source switching
   // Elegantly handles switching between data sources based on user selection
   readonly activeData = computed(() => {
     const periodType = this.selectedPeriodType();
     if (periodType === 'current') {
-      return this.costSummary.value();
+      // Guard with hasValue(): value() is undefined while loading or on error
+      return this.costSummary.hasValue() ? this.costSummary.value() : null;
     } else {
       return this.customReportData();
     }
   });
 
-  // Layer 3: Direct derivations from active data
+  // Layer 4: Direct derivations from active data
   // Safe null handling with nullish coalescing
   readonly totalCost = computed(() => this.activeData()?.totalCost ?? 0);
   readonly totalRequests = computed(() => this.activeData()?.totalRequests ?? 0);
@@ -49,7 +53,7 @@ export class CostDashboardComponent {
   readonly totalOutputTokens = computed(() => this.activeData()?.totalOutputTokens ?? 0);
   readonly totalCacheSavings = computed(() => this.activeData()?.cacheSavings ?? 0);
 
-  // Layer 4: Business logic computed from Layer 3
+  // Layer 5: Business logic computed from Layer 4
   // Calculations encapsulated in computed signals keep templates simple
   readonly averageCostPerRequest = computed(() => {
     const total = this.totalCost();
@@ -85,6 +89,7 @@ export class CostDashboardComponent {
 })
 export class UserFormComponent {
   private readonly fb = inject(FormBuilder);
+  private readonly userService = inject(UserService);
 
   readonly form = this.fb.group({
     email: ['', [Validators.required, Validators.email]],
@@ -95,8 +100,15 @@ export class UserFormComponent {
   readonly isSubmitting = signal(false);
   readonly submitError = signal<string | null>(null);
 
-  readonly canSubmit = computed(() => 
-    this.form.valid && !this.isSubmitting()
+  // A reactive form control is NOT a signal. Reading `this.form.valid` inside a
+  // computed() registers no dependency, so the computed would never recompute
+  // when validity changes. Bridge statusChanges into the signal graph first.
+  private readonly status = toSignal(this.form.statusChanges, {
+    initialValue: this.form.status,
+  });
+
+  readonly canSubmit = computed(() =>
+    this.status() === 'VALID' && !this.isSubmitting()
   );
 
   async onSubmit() {

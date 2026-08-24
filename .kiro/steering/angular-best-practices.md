@@ -32,7 +32,8 @@ Apply these patterns when working with Angular components, services, templates, 
 - Use signals for local component state
 - Use `computed()` for derived state
 - Keep state transformations pure and predictable
-- Do NOT use `mutate` on signals — use `update` or `set` instead
+- Use `set` to replace a signal value, `update` to derive it from the current value
+- Never mutate a signal value in place — always set/update a new object or array reference
 
 For complex derived state patterns, see #[[file:angular-signal-patterns.md]]
 
@@ -44,7 +45,7 @@ Use `resource()` for async data fetching with signals:
 const userResource = resource({
   params: () => ({ id: userId() }),
   loader: ({ params, abortSignal }) => 
-    fetch(`/api/users/${params.id}`, { signal: abortSignal }),
+    fetch(`/api/users/${params.id}`, { signal: abortSignal }).then(r => r.json()),
 });
 
 const userName = computed(() => 
@@ -61,6 +62,9 @@ Key `resource` patterns:
 ## Templates
 
 - Use native control flow: `@if`, `@for`, `@switch` (NOT `*ngIf`, `*ngFor`, `*ngSwitch`)
+- `@for` REQUIRES a `track` expression — omitting it is a compile error:
+  `@for (item of items(); track item.id) { ... }`
+- Prefer a stable unique id for `track`; use `$index` only for static lists with no identity
 - Use async pipe for observables
 - Keep templates simple — no complex logic
 - Do NOT use arrow functions in templates (not supported)
